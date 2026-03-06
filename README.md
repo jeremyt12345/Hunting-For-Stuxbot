@@ -529,3 +529,13 @@ Together, these fields prove that on PKI, default.exe was launched remotely via 
 
 
 This section proves that the attacker brute‑forced the svc‑sql1 account from WS001, used it to laterally move to PKI and other systems, and tried (but failed) to compromise the administrator account, marking a clear escalation phase in the intrusion
+
+
+
+
+
+
+
+
+
+**************** Here is where my analysis documentation starts ***********************
