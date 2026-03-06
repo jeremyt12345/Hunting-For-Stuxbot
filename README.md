@@ -1,5 +1,7 @@
 # Hunting-For-Stuxbot
 Threat Intelligence Report: Stuxbot
+
+
 ******************** I summarized a long long long HTB document going over a fictional breach and the methods the attacker used and obviously how a SOC Analyst would detect all of this.**********
 
 The cybercrime group “Stuxbot” poses an immediate threat due to its broad, opportunistic phishing campaigns launched earlier this year. The group does not focus on specific targets, operating instead under an “anyone, anytime” approach. Their activities appear to be driven by espionage rather than financial gain, as there is no evidence of data theft for profit, ransomware use, or blackmail.
