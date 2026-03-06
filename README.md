@@ -1,6 +1,6 @@
 # Hunting-For-Stuxbot
 Threat Intelligence Report: Stuxbot
-
+--------------------------------------------------------- I summarized a long long long HTB document going over a fictional breach and the methods the attacker used and obviously how a SOC Analyst would detect all of this.-------------------------------------------
 
 The cybercrime group “Stuxbot” poses an immediate threat due to its broad, opportunistic phishing campaigns launched earlier this year. The group does not focus on specific targets, operating instead under an “anyone, anytime” approach. Their activities appear to be driven by espionage rather than financial gain, as there is no evidence of data theft for profit, ransomware use, or blackmail.
 
@@ -131,3 +131,399 @@ Removing noise from common domains (google.com, gmail.com, microsoft.com, etc.)
 <img width="832" height="286" alt="image" src="https://github.com/user-attachments/assets/4f9ab515-62a9-4c63-ae22-9f8bc6d31d50" />
 
 
+<img width="726" height="496" alt="image" src="https://github.com/user-attachments/assets/bac558a3-4da3-4884-9663-f74250fd2897" />
+
+This screenshot represents the next step in the Stuxbot investigation:
+
+1. invoice.one downloaded → Event 15
+2. file created → Event 11
+3. host identified → WS001
+4. IP identified → 192.168.28.130
+5. Sysmon network events missing → expected
+6. Switch to Zeek DNS logs → this screenshot
+7. Filter DNS entries from the exact time window
+8. Remove noise domains
+9. Look for suspicious DNS lookups (next step in the report)
+
+This screenshot is step 6–8 in that chain.
+
+
+<img width="1064" height="794" alt="image" src="https://github.com/user-attachments/assets/97fb4a13-0560-4dd0-97d2-68a9c60f7298" />
+
+
+ Why these logs matter in your report
+This view confirms:
+
+✔ The user was in Gmail
+
+✔ Something was downloaded from file.io
+
+✔ Edge’s SmartScreen reacted
+
+✔ This happened at the exact moment invoice.one was created
+
+This screenshot is the DNS proof tying the download to an external file hosting site, and tying the activity back to the user’s email.
+It fills in the gap left by Sysmon Event ID 3 (which did not log browser connections).
+
+
+<img width="838" height="377" alt="image" src="https://github.com/user-attachments/assets/5c3b7ea2-441b-4118-a843-e557af743d52" />
+
+
+ How this fits into the bigger Stuxbot investigation
+Up until now, the report has:
+
+
+Confirmed the download
+
+via DNS
+via file hosting site access
+via SmartScreen scan
+via Sysmon file creation
+
+
+
+Confirmed the user + machine
+
+Bob
+Host WS001
+IP 192.168.28.130
+
+
+
+Confirmed network activity aligns perfectly
+
+download timeline
+DNS
+connections to file.io
+file creation timestamp
+
+
+
+Now the investigation moves to the next logical step:
+
+Did Bob open the file?
+If so, what did OneNote do next?
+
+
+
+<img width="836" height="233" alt="image" src="https://github.com/user-attachments/assets/b87aed6d-b7f6-4ec7-b2a4-871dd7b8cf59" />
+
+
+The screenshot is from Kibana Discover, searching the windows* index (Windows/Sysmon logs) with the KQL query:
+event.code:1 AND process.command_line:*invoice.one*
+
+Meaning of this query:
+
+event.code: 1 → Sysmon ProcessCreate event
+process.command_line:invoice.one → Find any process creation where the command line contains “invoice.one”
+
+This search tries to detect:
+
+Did OneNote actually open the file “invoice.one”?
+
+Because if the user double‑clicked the file, the process command line typically contains the file name.
+
+<img width="817" height="459" alt="image" src="https://github.com/user-attachments/assets/83ef3d55-7547-41ec-a92e-0c5ee60c2f1e" />
+
+
+The three entries:
+1. First event
+
+Timestamp: Mar 26, 2023 @ 22:06:28.259
+Parent: ONENOTE.EXE
+This is considered relevant.
+
+2. Second event
+
+Timestamp: Mar 26, 2023 @ 22:06:11.487
+Parent: ONENOTE.EXE
+Also relevant.
+
+3. Third event
+
+Timestamp: Mar 25, 2023 @ 22:34:24.057
+Parent: ONENOTE.EXE
+This one is a day earlier, so it is irrelevant to the investigation.
+
+The screenshot marks this bottom entry with a big red X to show it is outside the critical window (March 26 around 22:05–22:06).
+
+
+<img width="703" height="512" alt="image" src="https://github.com/user-attachments/assets/292d23bf-36b0-4171-ab84-29ab58b16c28" />
+
+
+✔ OneNote spawned CMD
+✔ CMD executed a batch file named invoice.bat
+✔ The batch file came from a temporary OneNote export folder
+✔ The directory path matches how OneNote stores embedded objects
+This exactly matches the Threat Intelligence report for Stuxbot:
+
+The OneNote file contains a hidden button
+Clicking the button triggers an embedded .bat
+That .bat starts downloading PowerShell stage 0 scripts
+
+So this is the confirmed point of compromise.
+
+
+
+<img width="830" height="253" alt="image" src="https://github.com/user-attachments/assets/98ea7366-70e3-4de8-be92-e642be5ea307" />
+
+This screenshot is proof that:
+
+The malicious OneNote file was successfully opened
+The embedded script successfully executed
+The batch file invoice.bat successfully launched PowerShell
+PowerShell was used to download and run remote code
+
+
+<img width="828" height="257" alt="image" src="https://github.com/user-attachments/assets/33dc1af8-fc07-497d-b821-477e6fee9bff" />
+
+This screenshot shows the moment you confirm:
+
+“invoice.bat did execute something — and that something was a malicious PowerShell command.”
+
+This is a key milestone in the IR-style investigation.
+
+
+<img width="841" height="581" alt="image" src="https://github.com/user-attachments/assets/d5fd5d19-db41-4d23-853b-2cc306f40c24" />
+
+This screenshot shows the complete activity trail of that PowerShell session.
+This is where you uncover:
+
+Download of stage‑0 payloads
+Connections to remote servers
+Execution of scripts
+Possibly staging the RAT
+Attempts to persist on the system
+
+Everything seen in these 17 events is what the malware actually DID.
+
+
+<img width="827" height="546" alt="image" src="https://github.com/user-attachments/assets/a0a306ee-432e-45ab-9301-13abd3284d7f" />
+
+
+Let’s go through each highlighted annotation.
+
+🔴 1. Password‑spraying script dumped on disk
+C:\Users\Public\DAdminPass\rdspray.ps1
+
+What this means:
+
+The malware created a PowerShell script named rdspray.ps1.
+This script is almost certainly designed for credential spraying (trying many passwords).
+It was dropped into the Public directory, which attackers often use because it’s accessible to all users.
+
+This aligns with the Threat Intel report that Stuxbot has credential‑harvesting modules.
+
+
+🔴 2. EXE file placed on disk (persistence)
+C:\Users\bob\AppData\Local\Temp\default.exe
+
+What this means:
+
+The malware dropped an EXE file, probably the RAT itself.
+The Threat Intel report already said:
+
+“Persistence involves an EXE artifact written to disk.”
+
+
+
+This log matches that perfectly.
+This EXE likely becomes the main implant.
+
+
+🔴 3. Suspicious IP — possible C2
+18.158.249.75
+
+You see:
+
+A DNS resolution
+Then immediate connections to that IP
+
+This pattern often indicates a command‑and‑control server (C2), where the malware phones home.
+The text notes “Could this be C2?” — meaning it's suspicious, not confirmed.
+The important part is:
+
+PowerShell connected to an external IP,
+Right after running the downloaded script.
+
+
+🔴 4. NGROK domain + network connections
+7aec-…-bu.ngrok.io
+104.20.67.143
+
+What this means:
+
+The malware performed DNS lookup for an NGROK tunneling service.
+Then it connected to the resolved IP.
+
+NGROK is commonly abused for:
+
+Remote access tunnels
+Exfiltration
+C2 traffic
+Hiding attacker location
+
+This fits with a RAT (Remote Access Trojan) behavior.
+
+
+🔴 5. Additional cmdline files created
+C:\Users\bob\AppData\Local\Temp\S153Zc9g.mdline
+
+What this means:
+
+PowerShell created more staging or temp files.
+This is consistent with:
+
+Staging payloads
+Decrypting data
+Temporarily storing commands
+
+
+
+The .mdline extension isn’t standard — probably attacker‑chosen.
+
+
+
+This is the critical moment where you confirm:
+✔ The malicious PowerShell script downloaded from Pastebin DID execute
+✔ It wrote malicious files to disk
+✔ It attempted credential spraying
+✔ It contacted suspicious external IPs
+✔ It reached out to an NGROK tunnel
+✔ It likely deployed the RAT
+Everything in this screenshot matches the behavior described in your Threat Intelligence report.
+This is the “post‑compromise behavior” section of the investigation.
+
+
+
+
+<img width="815" height="443" alt="image" src="https://github.com/user-attachments/assets/990a2025-d063-4bab-abcd-b37f60f9934d" />
+
+
+
+Here is what’s happening in the image:
+
+1. Data view: zeek*
+This confirms we are looking at:
+
+Network‑level logs
+Captured by Zeek sensors
+
+
+2. Query: 18.158.249.75
+This filters logs where:
+
+destination.ip = 18.158.249.75
+Or possibly source.ip = 18.158.249.75 (depending on mapping)
+
+Based on the context, these are outbound connections from WS001.
+
+3. Time range: “Last 2 years”
+This ensures all possible connections to that IP are shown.
+
+4. 24 hits
+There are 24 network-related events involving that IP.
+That means:
+
+The infected host contacted (or attempted to contact) that IP multiple times,
+Consistent with malware beaconing back to a remote server.
+
+
+5. Columns shown
+The screenshot displays:
+
+source.ip → This is WS001’s IP (192.168.28.130)
+destination.ip → The suspicious IP (18.158.249.75)
+destination.port → Usually 443 (HTTPS), which hides traffic in encrypted tunnel
+
+This matches earlier logs that showed:
+
+PowerShell launched
+Downloaded remote content
+And reached out to external hosts
+
+
+<img width="822" height="753" alt="image" src="https://github.com/user-attachments/assets/bc6186cd-01d9-435a-a5ec-87013f76d253" />
+
+
+
+This means:
+
+After the initial infection on March 26,
+The compromised host continued communicating with the suspicious remote IP
+For multiple days afterward
+Indicating persistence and likely active C2 communication
+
+This suggests the attacker’s malware didn’t just run once — it stayed on the machine and kept calling home.
+This is exactly what a RAT (Remote Access Trojan) does:
+
+maintains long‑term control
+periodically beacons out
+waits for commands
+
+
+<img width="825" height="567" alt="image" src="https://github.com/user-attachments/assets/0cba85c3-20f1-4021-94e3-8121cf08fe99" />
+
+This reveals all the activity performed by the persistence executable.
+There are 68 hits, meaning default.exe logged 68 events — a large number, suggesting extensive post‑compromise behavior.
+Inside the highlighted boxes, key observations include:
+
+
+SharpHound.exe being uploaded to
+C:\Users\Public\c\SharpHound.exe
+
+
+A suspicious fake svchost.exe being uploaded to
+C:\Users\bob\AppData\Local\Temp\svchost.exe
+
+
+The persistence executable default.exe itself being re‑accessed, likely to re‑run
+
+
+Multiple outbound connections to:
+
+18.158.249.75 (suspected C2)
+ngrok.io tunnel endpoints
+Other suspicious infrastructure
+
+<img width="825" height="465" alt="image" src="https://github.com/user-attachments/assets/a77570ef-c9c5-472b-85ea-6e9873f87a34" />
+
+
+This instructs SharpHound to:
+
+Collect all available Active Directory reconnaissance data.
+
+This is the full AD mapping mode, used to enumerate:
+
+Domain trusts
+Users
+Groups
+Permissions
+ACLs
+Session data
+Computer objects
+Admin rights
+Attack paths
+
+This is consistent with an attacker performing domain reconnaissance to find a path to escalate privileges or move laterally.
+
+
+
+The text highlights three key points related to the malware’s persistence component (default.exe) and the threat‑intel validation step:
+
+1. SharpHound ran twice
+
+2. Sysmon reported that the dropped executable (default.exe) matches a Threat Intel hash:018d37cbd3878258c29db3bc3f2988b6ae688843801b9abc28e6151141ab66d4
+
+3.  Next step: Check whether this malware has appeared on other devices
+
+
+<img width="1023" height="670" alt="image" src="https://github.com/user-attachments/assets/4838a766-a297-427e-9ccf-432cf11bb6bf" />
+
+
+Together, these fields prove that on PKI, default.exe was launched remotely via PsExec and matches the known malicious hash.
+
+<img width="1020" height="418" alt="image" src="https://github.com/user-attachments/assets/219eccc5-14a0-4d8c-a7f3-8d29129c9123" />
+
+
+This section proves that the attacker brute‑forced the svc‑sql1 account from WS001, used it to laterally move to PKI and other systems, and tried (but failed) to compromise the administrator account, marking a clear escalation phase in the intrusion
