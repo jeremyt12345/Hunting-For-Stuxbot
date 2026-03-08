@@ -539,3 +539,45 @@ This section proves that the attacker brute‑forced the svc‑sql1 account from
 
 
 **************** Here is where my analysis documentation starts ***********************
+
+
+
+
+The question goes as this 
+
+1. "Navigate to http://[Target IP]:5601 and follow along as we hunt for Stuxbot. In the part where default.exe is under investigation, a VBS file is mentioned. Enter its full name as your answer, including the extension."
+
+So from the docuemnt I checked the filter that was used when "default.exe" was found, adjusted the time zone as requested and the time filter.
+
+<img width="1896" height="636" alt="xa5YAbDIt3" src="https://github.com/user-attachments/assets/0f4cc037-41af-4775-bca1-56b490a51ea2" />
+
+
+But through my searches the "vbs" file creation wasnt there. So I then looked up what a VBS creation was so I googled it. A VBS file is a visual basic script, its a script file that runs using Windows Script host. For this lab purpose a vbs file is a native windows function so it doesnt look harmful. It can also execute commands, download files and run other scripts. I also looked up event id and file creation and see that event file creation is event 11 so I alterned my filter and found the extension.
+
+<img width="1907" height="605" alt="image" src="https://github.com/user-attachments/assets/26f31aee-1a35-437e-bce0-9c1ad9a8409c" />
+
+
+
+As for question 2. "Stuxbot uploaded and executed mimikatz. Provide the process arguments (what is after .\mimikatz.exe, ...) as your answer." I then looked up the event id for process arguments and also filtered the process name mimikatz 
+
+<img width="1413" height="611" alt="image" src="https://github.com/user-attachments/assets/263b5714-0b8f-4f34-bbed-ecde27c0735f" />
+
+
+For the last question 3."Some PowerShell code has been loaded into memory that scans/targets network shares. Leverage the available PowerShell logs to identify from which popular hacking tool this code derives. Answer format (one word): P____V___" 
+
+I again reviwed event Ids and found "4104:PowerShell script block logging. When PowerShell runs code, Windows can log the actual script content to the event log" but I was putting in the wrong terms and not getting any results. It should be event.code:4104 AND process.name:powershell.exe noy "process.id.." user error lol..
+
+
+<img width="577" height="124" alt="image" src="https://github.com/user-attachments/assets/4ef014de-fe61-4fcc-8e00-acec7f5e7b68" />
+
+
+So I thought but I had to keep on digging.......Struggled with two things: wrong field name and not recognizing the tool from the function name.
+The query worked once I switched to the message field — field names vary between Elastic setups, so when a query returns nothing the data might still exist under a different field. Good fallback to remember.
+The bigger gap was not knowing that Invoke-ShareFinder belongs to PowerView. The log never says "PowerView" — you have to recognize the function and know which tool it comes from. That kind of attacker tooling knowledge builds over time.
+Takeaway: Queries get you to the evidence. Knowing what it means requires building familiarity with offensive tools and their signatures. With the help of ai I found #3
+
+<img width="1627" height="267" alt="image" src="https://github.com/user-attachments/assets/b0e7b09d-2d1f-4d90-a064-2eaa51190f56" />
+
+
+
+
